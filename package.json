@@ -10,8 +10,9 @@
   "files": [
     "dist/*.js",
     "dist/*.d.ts",
+    "web",
     "README.md",
-    "docs",
+    "docs/PRD.md",
     "examples"
   ],
   "engines": {

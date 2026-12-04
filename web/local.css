@@ -1,0 +1,18 @@
+/* Additions for the local read-only view. The design tokens and components are in recap.css. */
+[id]{scroll-margin-top:24px}
+.step:target{background:var(--active-bg);box-shadow:inset 3px 0 0 var(--active-solid)}
+.rail a:hover{background:var(--surface-2);color:var(--ink)}
+.rail a[aria-current]:hover{background:var(--butter-soft)}
+.chip{text-decoration:none;color:inherit}
+.pcard{color:inherit}
+.vault-chip .ro{font-family:var(--sans);font-weight:600;color:var(--ink-2)}
+.empty-note{color:var(--ink-2);padding:18px 24px;background:var(--surface);border:1px dashed var(--line-strong);border-radius:14px}
+.empty-note code,.empty pre.code{font-family:var(--mono)}
+.empty pre.code{max-width:520px;margin:var(--s5) auto 0;white-space:pre-wrap}
+.brand-art{width:72px;height:72px;margin:0 auto var(--s4);display:block}
+.task--done .steps{border-top:1px solid var(--line)}
+.fold .inner{display:grid;gap:var(--s4);padding:var(--s4)}
+.list-card .empty-li{color:var(--ink-3)}
+.copied{color:var(--done)}
+.footer{margin-top:72px;color:var(--ink-3);font-size:13.5px}
+@media (max-width:640px){.panel--table{display:none}.topbar .ro-label{display:none}.fold .inner{padding:var(--s3)}}

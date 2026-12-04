@@ -84,7 +84,7 @@ recap --vault examples/vault brief pocket-weather
 | `log "one line" [--step T3.b]` | Append to this month's log. |
 | `decide "decision" "why"` | Record a decision. |
 | `mcp` | Run the MCP server (stdio). |
-| `serve [--port 4321]` | Read-only web view on 127.0.0.1. |
+| `serve [--port 4321]` | Read-only web view on 127.0.0.1, in light and dark. |
 
 The vault is found from `--vault`, then `RECAP_VAULT`, then the nearest folder upwards that holds `recap.json`, then `~/.config/recap/config.json` (`{ "vault": "~/recap-vault" }`).
 
@@ -159,6 +159,10 @@ Every write through the CLI or MCP changes or adds one line and makes one commit
 - the repository folder is missing, or it has no PRD;
 - the repository roadmap has open items and has not changed for 60 days;
 - `project.md` has no description.
+
+## Design
+
+The web view uses the Recap design: tokens and components in [web/recap.css](web/recap.css), fonts in [web/fonts](web/fonts) (Fraunces, Figtree and JetBrains Mono, all under the SIL Open Font License). The mockups, including the v0.2 write mode and its confirmation dialog, are in [docs/design](docs/design); start with [contact_sheet.png](docs/design/contact_sheet.png).
 
 ## Limits in v0.1
 

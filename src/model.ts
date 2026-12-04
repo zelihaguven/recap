@@ -2,7 +2,8 @@ import { readRepo, type RepoInfo } from "./repo.js";
 import { activeTask, openSteps, progress, type Task } from "./tasks.js";
 import { listSlugs, readDecisions, readLog, readProject, readTasks, today, type Decision, type LogEntry, type ProjectMeta } from "./vault.js";
 
-export type Warning = { code: string; text: string };
+/** `step` points at the step the warning is about, so a view can link to it. */
+export type Warning = { code: string; text: string; step?: string };
 
 export type ProjectState = {
   meta: ProjectMeta;
@@ -64,7 +65,7 @@ export function checkHealth(state: ProjectState): Warning[] {
   if (state.active) {
     const open = openSteps(state.active);
     const skipped = state.active.steps.filter((step, index) => step.state === "open" && state.active!.steps.slice(index + 1).some((later) => later.state === "done"));
-    if (skipped.length) warnings.push({ code: "skipped-step", text: `${skipped.map((step) => step.id).join(", ")} in ${state.active.id} ${skipped.length > 1 ? "are" : "is"} still open while later steps are done. Do ${skipped.length > 1 ? "them" : "it"} next, or defer with a reason.` });
+    if (skipped.length) warnings.push({ code: "skipped-step", step: skipped[0]!.id, text: `${skipped.map((step) => step.id).join(", ")} in ${state.active.id} ${skipped.length > 1 ? "are" : "is"} still open while later steps are done. Do ${skipped.length > 1 ? "them" : "it"} next, or defer with a reason.` });
     if (!open.length && state.active.steps.length) warnings.push({ code: "active-finished", text: `${state.active.id} has no open steps. Close it, or add the step that is missing.` });
   } else if (live && (state.open.length || state.parked.length)) {
     warnings.push({ code: "no-active-task", text: "No active task. Start one so the brief knows what comes first." });

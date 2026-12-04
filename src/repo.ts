@@ -9,7 +9,7 @@ export type RepoInfo = {
   prd?: string;
   roadmap?: { file: string; done: number; total: number; changed?: string };
   changelog?: { file: string; latest: string };
-  commits: Array<{ date: string; subject: string }>;
+  commits: Array<{ sha: string; date: string; subject: string }>;
   lastCommit?: string;
 };
 
@@ -48,8 +48,8 @@ export function readRepo(dir: string | undefined): RepoInfo {
     if (heading) info.changelog = { file: changelogFile, latest: heading.replace(/^##\s+/, "").trim() };
   }
 
-  const log = git(dir, ["log", "-5", "--format=%ad\t%s", "--date=short"]);
-  if (log) info.commits = log.split("\n").filter(Boolean).map((line) => { const [date, ...rest] = line.split("\t"); return { date: date!, subject: rest.join("\t") }; });
+  const log = git(dir, ["log", "-5", "--format=%h\t%ad\t%s", "--date=short"]);
+  if (log) info.commits = log.split("\n").filter(Boolean).map((line) => { const [sha, date, ...rest] = line.split("\t"); return { sha: sha!, date: date!, subject: rest.join("\t") }; });
   info.lastCommit = info.commits[0]?.date;
   return info;
 }

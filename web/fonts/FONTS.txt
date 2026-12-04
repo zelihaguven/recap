@@ -1,0 +1,5 @@
+Fonts, all SIL Open Font License 1.1 (free for commercial use):
+- Fraunces (Undercase Type), variable with SOFT and WONK axes: headings and brand
+- Figtree (Erik Kennedy): body text
+- JetBrains Mono (JetBrains): ids, dates, brief, diffs
+Source: Google Fonts.
