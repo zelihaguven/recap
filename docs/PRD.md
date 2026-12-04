@@ -110,7 +110,7 @@ From the vault and the repository, Recap builds one model per project:
 
 ### The brief
 
-`brief` turns the model into a short markdown document for a person or an AI: what it is, the unfinished work first (active task and its open steps, parked tasks), the last 5 log lines, key decisions, open warnings, and where the full documents are. Every line names its source file, so Claude can open the original when it needs more.
+`brief` turns the model into a short markdown document for a person or an AI: what it is, the unfinished work first (active task and its open steps, parked tasks), the last 5 log lines, key decisions, open warnings, and where the full documents are. Every section names its source file, so Claude can open the original when it needs more.
 
 ### Two ways to run it
 

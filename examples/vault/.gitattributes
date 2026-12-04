@@ -1,0 +1,2 @@
+# Log lines are only ever appended: when two sessions add lines at once, keep both.
+projects/*/log/*.md merge=union
