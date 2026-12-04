@@ -32,8 +32,14 @@ export function today(): string {
 }
 
 export function expandHome(value: string): string {
-  return value === "~" || value.startsWith("~/") ? path.join(homedir(), value.slice(1)) : value;
+  return value === "~" || value.startsWith("~/") || value.startsWith("~\\") ? path.join(homedir(), value.slice(1)) : value;
 }
+
+/** Lines of a text file, whether it was saved with LF or CRLF (Windows checkouts often use CRLF). */
+export const linesOf = (content: string) => content.split(/\r?\n/);
+
+/** On Windows, paths compare without regard to case. */
+const samePathKey = (value: string) => (process.platform === "win32" ? value.toLowerCase() : value);
 
 /** --vault, then RECAP_VAULT, then the nearest folder upwards holding recap.json, then ~/.config/recap/config.json. */
 export function findVault(explicit?: string, from = process.cwd()): string {
@@ -58,6 +64,27 @@ export function findVault(explicit?: string, from = process.cwd()): string {
   throw new VaultError('No Recap vault found. Pass --vault <dir>, set RECAP_VAULT, or run "recap init <dir>".');
 }
 
+/** Read by Claude when the vault is opened in a session (for example a cloud session with no MCP server). */
+export const VAULT_CLAUDE_MD = `# Recap vault
+
+This repository is a [Recap](https://github.com/zelihaguven/recap) vault: the state of my software projects, one folder per project under \`projects/\`.
+
+## At the start of a session
+
+1. Find the project: \`projects/<slug>/project.md\` (its \`path\` or \`github\` names the code repository).
+2. Read its brief. With the CLI: \`recap brief <slug>\` (or \`npx -y github:zelihaguven/recap brief <slug>\` from this folder). Without it, read \`projects/<slug>/tasks.md\`, then the newest lines of \`projects/<slug>/log/\`.
+3. Treat the unfinished work as the queue: the active task's open steps, oldest first, then parked tasks.
+
+## Rules when you change these files
+
+- Refer to steps by id (\`T3.c\`). Ids never change and are never reused.
+- New work goes at the end of the task it belongs to, with the next free letter, e.g. \`- [ ] T3.e Fix the fairy (found during T3.b)\`. It does not jump ahead of steps that were already waiting.
+- Never delete a step. Tick it (\`- [x]\`) or defer it with a reason (\`- [-] T3.c Text — deferred: why\`).
+- One task is \`[active]\` at a time. Pausing one means \`[parked: reason]\`. A task becomes \`[done]\` only when none of its steps is open.
+- Log: one line of at most 160 characters, appended to \`projects/<slug>/log/YYYY-MM.md\` as \`- YYYY-MM-DD · T3.b · what changed\`. Reasoning goes to \`decisions.md\` as \`- YYYY-MM-DD · decision — why\`.
+- Change or add one line at a time and commit each change: \`recap(<slug>): done T3.b\`.
+`;
+
 export function initVault(dir: string): string[] {
   const root = path.resolve(expandHome(dir));
   mkdirSync(path.join(root, "projects"), { recursive: true });
@@ -69,8 +96,9 @@ export function initVault(dir: string): string[] {
     created.push(file);
   };
   write(MARKER, `${JSON.stringify({ version: 1 }, null, 2)}\n`);
-  write(".gitattributes", "# Log lines are only ever appended: when two sessions add lines at once, keep both.\nprojects/*/log/*.md merge=union\n");
+  write(".gitattributes", "# Keep LF line endings on every system, so Windows and macOS edits do not touch every line.\n* text=auto eol=lf\n# Log lines are only ever appended: when two sessions add lines at once, keep both.\nprojects/*/log/*.md merge=union\n");
   write("inbox.md", "# Inbox\n\nLoose ideas. Link a project with [[slug]].\n");
+  write("CLAUDE.md", VAULT_CLAUDE_MD);
   write("README.md", "# Recap vault\n\nProject notes for [Recap](https://github.com/zelihaguven/recap). One folder per project under `projects/`.\n");
   if (!existsSync(path.join(root, ".git"))) {
     try { execFileSync("git", ["init", "-q"], { cwd: root }); created.push(".git"); } catch { /* git is optional */ }
@@ -78,8 +106,9 @@ export function initVault(dir: string): string[] {
   return created;
 }
 
-function parseFrontmatter(content: string): { data: Record<string, string>; body: string } {
-  const match = /^---\n([\s\S]*?)\n---\n?/.exec(content.replace(/\r\n/g, "\n"));
+function parseFrontmatter(raw: string): { data: Record<string, string>; body: string } {
+  const content = raw.replace(/\r\n/g, "\n");
+  const match = /^---\n([\s\S]*?)\n---\n?/.exec(content);
   if (!match) return { data: {}, body: content };
   const data: Record<string, string> = {};
   for (const line of match[1]!.split("\n")) {
@@ -120,12 +149,12 @@ export function listSlugs(vault: string): string[] {
 /** The project whose repository folder contains `cwd`, so "recap brief" works with no argument inside a repo. */
 export function projectForDirectory(vault: string, cwd = process.cwd()): string | undefined {
   let here: string;
-  try { here = realpathSync(cwd); } catch { return undefined; }
+  try { here = samePathKey(realpathSync(cwd)); } catch { return undefined; }
   let best: { slug: string; length: number } | undefined;
   for (const slug of listSlugs(vault)) {
     const project = readProject(vault, slug);
     if (!project.path || !existsSync(project.path)) continue;
-    const repo = realpathSync(project.path);
+    const repo = samePathKey(realpathSync(project.path));
     if ((here === repo || here.startsWith(repo + path.sep)) && (!best || repo.length > best.length)) best = { slug, length: repo.length };
   }
   return best?.slug;
@@ -171,7 +200,7 @@ export function readLog(project: ProjectMeta): LogEntry[] {
   const entries: Array<LogEntry & { order: number }> = [];
   let order = 0;
   for (const name of readdirSync(dir).filter((file) => /^\d{4}-\d{2}\.md$/.test(file)).sort()) {
-    for (const line of readFileSync(path.join(dir, name), "utf8").split("\n")) {
+    for (const line of linesOf(readFileSync(path.join(dir, name), "utf8"))) {
       const match = LOG_LINE.exec(line);
       if (match) entries.push({ date: match[1]!, step: match[2], text: match[3]!, file: path.join("log", name), order: order++ });
     }
@@ -201,7 +230,7 @@ const DECISION_LINE = /^- (\d{4}-\d{2}-\d{2}) · (.*?)(?: — (.*))?$/;
 export function readDecisions(project: ProjectMeta): Decision[] {
   const file = path.join(project.dir, "decisions.md");
   if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").split("\n").map((line) => DECISION_LINE.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
+  return linesOf(readFileSync(file, "utf8")).map((line) => DECISION_LINE.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
     .map((match) => ({ date: match[1]!, decision: match[2]!.trim(), why: (match[3] ?? "").trim() }))
     .reverse();
 }

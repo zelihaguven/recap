@@ -44,7 +44,7 @@ export function readRepo(dir: string | undefined): RepoInfo {
 
   const changelogFile = CHANGELOG_FILES.find(has);
   if (changelogFile) {
-    const heading = readFileSync(path.join(dir, changelogFile), "utf8").split("\n").find((line) => /^##\s+\S/.test(line));
+    const heading = readFileSync(path.join(dir, changelogFile), "utf8").split(/\r?\n/).find((line) => /^##\s+\S/.test(line));
     if (heading) info.changelog = { file: changelogFile, latest: heading.replace(/^##\s+/, "").trim() };
   }
 

@@ -31,6 +31,7 @@ test("init and find the vault from a sub-folder", () => {
   createProject(dir, "demo", { name: "Demo" });
   assert.equal(findVault(undefined, path.join(dir, "projects", "demo")), dir);
   assert.match(readFileSync(path.join(dir, ".gitattributes"), "utf8"), /projects\/\*\/log\/\*\.md merge=union/);
+  assert.match(readFileSync(path.join(dir, "CLAUDE.md"), "utf8"), /Never delete a step/);
 });
 
 test("a log entry is one line in this month's file, cut at 160 characters", () => {
@@ -131,4 +132,23 @@ test("project.md frontmatter is read and paths resolve against the vault", () =>
   assert.equal(meta.path, path.resolve(dir, "../code/demo"));
   assert.deepEqual(meta.tags, ["web", "ai"]);
   assert.ok(loadProject(dir, "demo").warnings.some((warning) => warning.code === "repo-missing"));
+});
+
+test("files saved with CRLF line endings (Windows) read the same", () => {
+  const dir = vault();
+  createProject(dir, "demo", { name: "Demo", description: "A demo project." });
+  ops.addTask(dir, "demo", "Ship it", ["a", "b"]);
+  ops.log(dir, "demo", "first line", "T1.a");
+  ops.decide(dir, "demo", "Use LF", "fewer diffs");
+  const toCrlf = (file: string) => writeFileSync(file, readFileSync(file, "utf8").replace(/\r?\n/g, "\r\n"));
+  for (const file of ["project.md", "tasks.md", "decisions.md", "log/2026-12.md"]) toCrlf(path.join(dir, "projects/demo", file));
+  const state = loadProject(dir, "demo");
+  assert.equal(state.meta.name, "Demo");
+  assert.equal(state.meta.description, "A demo project.");
+  assert.equal(state.tasks[0]?.steps.length, 2);
+  assert.deepEqual(state.log.map((entry) => [entry.step, entry.text]), [["T1.a", "first line"]]);
+  assert.deepEqual(state.decisions.map((item) => [item.decision, item.why]), [["Use LF", "fewer diffs"]]);
+  ops.completeStep(dir, "demo", "T1.a");
+  ops.log(dir, "demo", "second line");
+  assert.equal(readLog(readProject(dir, "demo")).length, 2);
 });

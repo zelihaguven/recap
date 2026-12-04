@@ -1,2 +1,4 @@
+# Keep LF line endings on every system, so Windows and macOS edits do not touch every line.
+* text=auto eol=lf
 # Log lines are only ever appended: when two sessions add lines at once, keep both.
 projects/*/log/*.md merge=union

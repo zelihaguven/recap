@@ -14,7 +14,7 @@ The product document is in [docs/PRD.md](docs/PRD.md).
 
 ## Install
 
-Requires Node.js 20 or later and git.
+Requires Node.js 22 or later and git.
 
 ```bash
 npm install -g github:zelihaguven/recap
@@ -107,6 +107,10 @@ This project is tracked in Recap as `airgap`. At the start of a session, call ge
 When something new comes up, add it with add_step to the task it belongs to; do not drop open steps.
 ```
 
+### Claude Code on the web (cloud sessions)
+
+A cloud session cannot reach an MCP server on your computer. Add the vault repository to the session instead. `recap init` writes a `CLAUDE.md` into the vault that tells Claude how to read the brief (`recap brief <slug>`, or the files directly) and how to change the files without breaking the rules: ids, new steps at the end of their task, no deleted steps, one-line logs, one commit per change.
+
 ### Without MCP
 
 ```bash
@@ -168,6 +172,10 @@ The web view uses the Recap design: tokens and components in [web/recap.css](web
 
 - The web view is local and read-only. A web version that reads the vault from GitHub is planned for v0.2 (see the PRD).
 - Two machines that tick two *adjacent* steps of the same task before syncing get an ordinary git conflict, because git needs one unchanged line between edits. Pull before you start, and push after you stop.
+
+## Windows
+
+Use PowerShell or Windows Terminal. If PowerShell says that running scripts is disabled, run `npm.cmd` instead of `npm` and `recap.cmd` instead of `recap`. Recap reads files with either LF or CRLF line endings; new vaults get a `.gitattributes` that keeps them LF.
 
 ## Development
 

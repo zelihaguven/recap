@@ -1,0 +1,4 @@
+# LF everywhere, including Windows checkouts (the sample vault and the tests rely on it).
+* text=auto eol=lf
+*.ttf binary
+*.png binary
