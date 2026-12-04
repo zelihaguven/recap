@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -151,4 +151,18 @@ test("files saved with CRLF line endings (Windows) read the same", () => {
   ops.completeStep(dir, "demo", "T1.a");
   ops.log(dir, "demo", "second line");
   assert.equal(readLog(readProject(dir, "demo")).length, 2);
+});
+
+test("with no path, the code folder is found next to the vault by its GitHub name", () => {
+  const parent = mkdtempSync(path.join(tmpdir(), "recap-side-"));
+  const dir = path.join(parent, "vault");
+  process.env.RECAP_NO_COMMIT = "1";
+  initVault(dir);
+  createProject(dir, "site", { github: "someone/my-site" });
+  createProject(dir, "gone", { github: "someone/not-cloned" });
+  assert.equal(readProject(dir, "site").path, undefined);
+  mkdirSync(path.join(parent, "my-site"));
+  assert.equal(readProject(dir, "site").path, path.join(parent, "my-site"));
+  assert.equal(readProject(dir, "gone").path, undefined);
+  assert.ok(!loadProject(dir, "gone").warnings.some((warning) => warning.code === "repo-missing"));
 });

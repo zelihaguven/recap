@@ -56,6 +56,8 @@ recap step done T1.b --note "Links added to the modal" -p airgap
 recap brief airgap
 ```
 
+Leave out `--path` when you clone your repositories side by side with the vault: a project with `github: owner/name` and no `path` reads the folder `../name` next to the vault, so the same vault works on every machine.
+
 Inside a project's repository you can leave out `-p`: Recap finds the project whose `path` contains the current folder.
 
 To look around first, use the sample vault in [examples/vault](examples/vault):

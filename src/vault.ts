@@ -120,6 +120,17 @@ function parseFrontmatter(raw: string): { data: Record<string, string>; body: st
 
 const STATUSES = ["idea", "active", "paused", "shipped", "archived"] as const;
 
+/**
+ * With no `path`, a project's code is looked for next to the vault, in a folder named after its GitHub repository
+ * (../portfolio for zelihaguven/portfolio). The same vault then works on any machine that clones repos side by side.
+ */
+function siblingCheckout(vault: string, github?: string): string | undefined {
+  const name = github?.split("/")[1];
+  if (!name) return undefined;
+  const candidate = path.resolve(vault, "..", name);
+  return existsSync(candidate) ? candidate : undefined;
+}
+
 export function readProject(vault: string, slug: string): ProjectMeta {
   const dir = path.join(vault, "projects", slug);
   const file = path.join(dir, "project.md");
@@ -131,7 +142,7 @@ export function readProject(vault: string, slug: string): ProjectMeta {
     slug,
     name: data.name || slug,
     status,
-    path: data.path ? path.resolve(vault, expandHome(data.path)) : undefined,
+    path: data.path ? path.resolve(vault, expandHome(data.path)) : siblingCheckout(vault, data.github),
     github: data.github || undefined,
     live: data.live || undefined,
     tags: (data.tags ?? "").replace(/^\[|\]$/g, "").split(",").map((tag) => tag.trim()).filter(Boolean),
