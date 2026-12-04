@@ -118,7 +118,7 @@ From the vault and the repository, Recap builds one model per project:
 |---|---|---|
 | Reads from | Folders on my computer | GitHub (vault + repositories), token kept in the browser |
 | Interfaces | CLI, local web view, MCP server | Web view |
-| Writes | Appends to vault files, commits | Same, as commits through the GitHub API |
+| Writes | Appends to vault files, commits | Off until I allow it; then the same one-line changes, as commits through the GitHub API, each confirmed first |
 | For | Daily work with Claude Code | Checking from anywhere; public demo with a sample vault |
 
 ### Health checks
@@ -159,6 +159,7 @@ Writes from Claude change one line or add one line, never rewrite a file, and ea
 
 ### v0.2
 - Web version reading GitHub; public demo
+- Writing from the web, with permission: read-only until I connect a token that can write to the vault repo and turn writing on; every change shows the line it changes and its commit message, and is committed only after I confirm it. The task rules are the same as in the CLI and MCP.
 - Obsidian-style note editing in the web view
 - "Make a case study" export for the portfolio
 
@@ -176,10 +177,11 @@ Team accounts, real-time sync, a database, issue tracker sync (GitHub Issues, Li
 | Steps cannot be deleted, only done or deferred with a reason | The forgotten step c was the problem; making loss impossible fixes it | Lists carry some deferred clutter, shown folded |
 | One-line log, monthly files, union merge | Logs stay readable and never block a merge | Long explanations go to commits or decisions |
 | Local first, web second | Daily use is with Claude Code on my machine | The public demo comes in v0.2 |
+| The web version writes only with my permission | Checking and ticking a step from my phone is useful, but a browser tab should never change the vault on its own | Writing needs a write-scoped token and one confirmation per change |
 
 ## 8. Open questions
 
-1. Should the web version be able to write, or only read, in v0.2?
+None at the moment. Settled on 4 December 2026: the v0.2 web version may write to the vault, only with my permission (see Scope and Key decisions).
 
 ## 9. Risks
 
@@ -188,4 +190,5 @@ Team accounts, real-time sync, a database, issue tracker sync (GitHub Issues, Li
 | Another notes app nobody needs | Build for my own 20+ repos first; it has to save me time every day or it fails |
 | Briefs grow too long for Claude | Hard length limit; details stay in linked files |
 | Claude writes something wrong into notes | Append-only, one commit per write, visible in git |
-| GitHub token in the browser | Fine-grained, read-only by default, stored only in the browser, explained on the page |
+| GitHub token in the browser | Fine-grained and limited to the vault repo; read-only unless I turn writing on; stored only in the browser; explained on the page |
+| A web write I did not mean | Writing is off by default; every change is shown and confirmed before the commit; it is one line and can be reverted in git |
