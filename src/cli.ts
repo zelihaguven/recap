@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import path from "node:path";
 import { loadAll, loadProject, checkLinks } from "./model.js";
 import { ops } from "./ops.js";
 import { RuleError } from "./tasks.js";
@@ -75,7 +76,8 @@ async function main(argv: string[]) {
   if (command === "init") {
     const dir = sub ?? ".";
     const created = initVault(dir);
-    console.log(created.length ? `Vault ready in ${dir}. Created: ${created.join(", ")}` : `${dir} is already a vault.`);
+    const where = path.resolve(dir);
+    console.log(created.length ? `Vault ready in ${where}. Created: ${created.join(", ")}` : `${where} is already a vault.`);
     return;
   }
 

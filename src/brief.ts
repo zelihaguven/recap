@@ -35,7 +35,7 @@ export function brief(state: ProjectState): string {
   for (const task of state.parked) out.push("", ...taskBlock(task, "Parked", 6));
   if (state.open.length) {
     out.push("", "**Not started:**");
-    for (const task of state.open.slice(0, 8)) out.push(`- ${task.id} ${task.title} (${openSteps(task).length} open steps)`);
+    for (const task of state.open.slice(0, 8)) { const count = openSteps(task).length; out.push(`- ${task.id} ${task.title} (${count} open step${count === 1 ? "" : "s"})`); }
     if (state.open.length > 8) out.push(`- …and ${state.open.length - 8} more`);
   }
   out.push("", "Rules: refer to steps by id; a new step joins its task (add_step), it does not jump the queue; finish or defer (with a reason) every open step before closing a task.");
