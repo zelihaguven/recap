@@ -17,6 +17,10 @@ export type ProjectMeta = {
   tags: string[];
   description: string;
   dir: string;
+  /** Slug of the tab this project sits under (a sub-tab). One level only. */
+  parent?: string;
+  /** Position among its siblings on the board; projects without one come after, by name. */
+  order?: number;
 };
 
 export type LogEntry = { date: string; step?: string; text: string; file: string };
@@ -119,6 +123,7 @@ function parseFrontmatter(raw: string): { data: Record<string, string>; body: st
 }
 
 const STATUSES = ["idea", "active", "paused", "shipped", "archived"] as const;
+const DESCRIPTION_PLACEHOLDER = "One or two sentences: what this project is and who it is for.";
 
 /**
  * With no `path`, a project's code is looked for next to the vault, in a folder named after its GitHub repository
@@ -137,7 +142,9 @@ export function readProject(vault: string, slug: string): ProjectMeta {
   if (!existsSync(file)) throw new VaultError(`No project "${slug}". Projects: ${listSlugs(vault).join(", ") || "none yet"}.`);
   const { data, body } = parseFrontmatter(readFileSync(file, "utf8"));
   const status = (STATUSES as readonly string[]).includes(data.status ?? "") ? data.status as ProjectMeta["status"] : "active";
-  const description = body.replace(/^#.*\n/m, "").trim();
+  const text = body.replace(/^#.*\n/m, "").trim();
+  const description = text === DESCRIPTION_PLACEHOLDER ? "" : text;
+  const order = Number(data.order);
   return {
     slug,
     name: data.name || slug,
@@ -148,6 +155,8 @@ export function readProject(vault: string, slug: string): ProjectMeta {
     tags: (data.tags ?? "").replace(/^\[|\]$/g, "").split(",").map((tag) => tag.trim()).filter(Boolean),
     description,
     dir,
+    parent: data.parent && data.parent !== slug ? data.parent : undefined,
+    order: data.order && Number.isFinite(order) ? order : undefined,
   };
 }
 
@@ -171,10 +180,14 @@ export function projectForDirectory(vault: string, cwd = process.cwd()): string 
   return best?.slug;
 }
 
-export function createProject(vault: string, slug: string, options: { name?: string; path?: string; live?: string; github?: string; description?: string }): string[] {
+export function createProject(vault: string, slug: string, options: { name?: string; path?: string; live?: string; github?: string; description?: string; parent?: string; order?: number }): string[] {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new VaultError("Use lowercase letters, digits and hyphens for the project slug, e.g. last-fuse.");
   const dir = path.join(vault, "projects", slug);
   if (existsSync(path.join(dir, "project.md"))) throw new VaultError(`Project "${slug}" already exists.`);
+  if (options.parent) {
+    const parent = readProject(vault, options.parent);
+    if (parent.parent) throw new VaultError(`"${parent.slug}" is itself a sub-tab of "${parent.parent}". Sub-tabs go one level deep: use --parent ${parent.parent}.`);
+  }
   mkdirSync(path.join(dir, "log"), { recursive: true });
   const front = [
     "---",
@@ -183,10 +196,12 @@ export function createProject(vault: string, slug: string, options: { name?: str
     options.path ? `path: ${options.path}` : undefined,
     options.github ? `github: ${options.github}` : undefined,
     options.live ? `live: ${options.live}` : undefined,
+    options.parent ? `parent: ${options.parent}` : undefined,
+    options.order !== undefined ? `order: ${options.order}` : undefined,
     "tags: []",
     "---",
   ].filter(Boolean).join("\n");
-  writeFileSync(path.join(dir, "project.md"), `${front}\n\n${options.description ?? "One or two sentences: what this project is and who it is for."}\n`);
+  writeFileSync(path.join(dir, "project.md"), `${front}\n\n${options.description ?? DESCRIPTION_PLACEHOLDER}\n`);
   writeFileSync(path.join(dir, "tasks.md"), EMPTY_TASKS);
   writeFileSync(path.join(dir, "decisions.md"), "# Decisions\n\nOne line each: date · decision — why.\n");
   return ["project.md", "tasks.md", "decisions.md"].map((file) => path.join("projects", slug, file));

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { brief, BRIEF_LIMIT } from "../brief.js";
-import { loadProject } from "../model.js";
+import { board, loadAll, loadProject } from "../model.js";
 import { ops } from "../ops.js";
 import { appendLog, createProject, findVault, initVault, readLog, readProject } from "../vault.js";
 
@@ -165,4 +165,39 @@ test("with no path, the code folder is found next to the vault by its GitHub nam
   assert.equal(readProject(dir, "site").path, path.join(parent, "my-site"));
   assert.equal(readProject(dir, "gone").path, undefined);
   assert.ok(!loadProject(dir, "gone").warnings.some((warning) => warning.code === "repo-missing"));
+});
+
+test("tabs follow their order, sub-tabs sit under their tab, and the tab's brief lists them", () => {
+  const dir = vault();
+  createProject(dir, "french", { name: "French", order: 3, description: "Learning French." });
+  createProject(dir, "vr", { name: "VR", order: 1, description: "VR lab." });
+  createProject(dir, "mentiguide", { name: "MentiGuide", order: 2, description: "Community." });
+  createProject(dir, "podcast", { name: "Podcast", parent: "mentiguide", order: 1, description: "Episodes." });
+  createProject(dir, "collabs", { name: "Collaborations", parent: "mentiguide", order: 2, description: "Partners." });
+  assert.throws(() => createProject(dir, "too-deep", { parent: "podcast" }), /one level deep/);
+  assert.throws(() => createProject(dir, "orphan", { parent: "nope" }), /No project "nope"/);
+
+  const tabs = board(loadAll(dir));
+  assert.deepEqual(tabs.map((tab) => tab.state.meta.slug), ["vr", "mentiguide", "french"]);
+  assert.deepEqual(tabs[1]!.children.map((child) => child.meta.slug), ["podcast", "collabs"]);
+
+  ops.addTask(dir, "podcast", "Episode 3", ["Book the guest", "Record"]);
+  ops.startTask(dir, "podcast", "T1");
+  const text = ops.brief(dir, "mentiguide");
+  assert.match(text, /\*\*Sub-tabs\*\*/);
+  assert.match(text, /- Podcast \(podcast\) · active · T1 Episode 3, 2 open, next T1\.a Book the guest/);
+  assert.match(ops.brief(dir, "podcast"), /Tab: MentiGuide › Podcast/);
+  assert.match(ops.status(dir), /\n {2}└ podcast/);
+});
+
+test("a parent that is missing or is itself a sub-tab makes the project a tab, with a warning", () => {
+  const dir = vault();
+  createProject(dir, "a", { description: "A." });
+  createProject(dir, "b", { parent: "a", description: "B." });
+  createProject(dir, "c", { description: "C." });
+  const file = path.join(dir, "projects/c/project.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("status: active", "status: active\nparent: b"));
+  const tabs = board(loadAll(dir));
+  assert.deepEqual(tabs.map((tab) => tab.state.meta.slug), ["a", "c"]);
+  assert.ok(loadProject(dir, "c").warnings.some((warning) => warning.code === "bad-parent"));
 });

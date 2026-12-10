@@ -8,6 +8,8 @@ Recap is a project notebook for developers, built on markdown files in git. It w
 
 Its main job is to answer one question for me **and for an AI assistant**: *where does this project stand?* What it is, what is done, what is next, what was decided and why. I want to be able to tell Claude "read Recap, here is the state of the project" and have that be enough.
 
+Since December 2026 it is also a **board of all my work**, not only software: each area of my work is a tab (VR, robotics, MentiGuide, internships, IELTS, French, side projects), and a tab can have sub-tabs (MentiGuide: podcast, content plan, collaborations). Every tab and sub-tab is a project with the same tasks, steps, log and brief.
+
 It runs in two ways from the same files: **locally** (command line, local web view, an MCP server for Claude) and **on the web** (the same view, reading the notes from GitHub).
 
 ## 2. Problem
@@ -108,6 +110,10 @@ From the vault and the repository, Recap builds one model per project:
 - **Decisions:** from `decisions.md` and PRD sections named decisions or trade-offs
 - **Health:** warnings (see "Health checks")
 
+### The board: tabs and sub-tabs
+
+A project with no `parent` is a tab; `parent: <slug>` in project.md makes it a sub-tab of that tab, one level deep. `order:` sets the position; projects without it follow by name. Folders stay flat (`projects/<slug>/`), so ids and links do not change when a project moves between tabs. A tab's brief lists the state of each sub-tab (active task, next step, open count), so "read the MentiGuide brief" covers the podcast and the content plan too. A sub-tab's brief names its tab.
+
 ### The brief
 
 `brief` turns the model into a short markdown document for a person or an AI: what it is, the unfinished work first (active task and its open steps, parked tasks), the last 5 log lines, key decisions, open warnings, and where the full documents are. Every section names its source file, so Claude can open the original when it needs more.
@@ -177,6 +183,7 @@ Team accounts, real-time sync, a database, issue tracker sync (GitHub Issues, Li
 | Steps cannot be deleted, only done or deferred with a reason | The forgotten step c was the problem; making loss impossible fixes it | Lists carry some deferred clutter, shown folded |
 | One-line log, monthly files, union merge | Logs stay readable and never block a merge | Long explanations go to commits or decisions |
 | Local first, web second | Daily use is with Claude Code on my machine | The public demo comes in v0.2 |
+| A board of all my work, tabs one level deep | My work is more than repositories; one more level (MentiGuide → podcast) is enough, deeper trees hide work | A sub-tab cannot have its own sub-tabs |
 | The web version writes only with my permission | Checking and ticking a step from my phone is useful, but a browser tab should never change the vault on its own | Writing needs a write-scoped token and one confirmation per change |
 
 ## 8. Open questions

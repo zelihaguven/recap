@@ -48,11 +48,43 @@ export function loadProject(vault: string, slug: string): ProjectState {
     warnings: [],
   };
   state.warnings = checkHealth(state);
+  if (meta.parent) {
+    const slugs = listSlugs(vault);
+    if (!slugs.includes(meta.parent)) state.warnings.push({ code: "bad-parent", text: `Parent "${meta.parent}" is not a project, so this shows as its own tab.` });
+    else if (readProject(vault, meta.parent).parent) state.warnings.push({ code: "bad-parent", text: `"${meta.parent}" is itself a sub-tab; sub-tabs go one level deep, so this shows as its own tab.` });
+  }
   return state;
 }
 
 export function loadAll(vault: string): ProjectState[] {
   return listSlugs(vault).map((slug) => loadProject(vault, slug));
+}
+
+/** A tab on the board and its sub-tabs. */
+export type Tab = { state: ProjectState; children: ProjectState[] };
+
+const byOrder = (a: ProjectState, b: ProjectState) => (a.meta.order ?? Infinity) - (b.meta.order ?? Infinity) || a.meta.name.localeCompare(b.meta.name);
+
+/**
+ * Projects arranged as tabs: those with no parent are tabs, ordered by `order` then name; a project with
+ * `parent: <slug>` is a sub-tab of that tab. A parent that is missing, or is itself a sub-tab, makes the project a tab.
+ */
+export function board(states: ProjectState[]): Tab[] {
+  const bySlug = new Map(states.map((state) => [state.meta.slug, state]));
+  const isTab = (state: ProjectState) => !state.meta.parent || !bySlug.has(state.meta.parent) || Boolean(bySlug.get(state.meta.parent)!.meta.parent);
+  const tabs = states.filter(isTab).sort(byOrder);
+  return tabs.map((state) => ({ state, children: states.filter((child) => !isTab(child) && child.meta.parent === state.meta.slug).sort(byOrder) }));
+}
+
+/** The tab a project belongs to and its sub-tabs (empty for a sub-tab itself). */
+export function family(vault: string, slug: string): { state: ProjectState; parent?: ProjectState; children: ProjectState[] } {
+  const all = loadAll(vault);
+  for (const tab of board(all)) {
+    if (tab.state.meta.slug === slug) return { state: tab.state, children: tab.children };
+    const child = tab.children.find((item) => item.meta.slug === slug);
+    if (child) return { state: child, parent: tab.state, children: [] };
+  }
+  return { state: loadProject(vault, slug), children: [] };
 }
 
 /** Offline checks. Live-link checks run separately (checkLinks) because they need the network. */
@@ -82,7 +114,7 @@ export function checkHealth(state: ProjectState): Warning[] {
   if (live && repo.roadmap?.changed && repo.roadmap.done < repo.roadmap.total && daysBetween(repo.roadmap.changed, now) >= 60) {
     warnings.push({ code: "stale-roadmap", text: `${repo.roadmap.file} has open items and has not changed for ${daysBetween(repo.roadmap.changed, now)} days.` });
   }
-  if (!meta.description || meta.description.startsWith("One or two sentences")) warnings.push({ code: "no-description", text: "project.md has no description yet." });
+  if (!meta.description) warnings.push({ code: "no-description", text: "project.md has no description yet." });
   return warnings;
 }
 

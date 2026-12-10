@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brief } from "./brief.js";
-import { loadAll, loadProject, type ProjectState, type Warning } from "./model.js";
+import { board, loadAll, type ProjectState, type Tab, type Warning } from "./model.js";
 import { openSteps, progress, type Step, type Task } from "./tasks.js";
 import { VaultError, type ProjectMeta } from "./vault.js";
 
@@ -66,19 +66,34 @@ function bar(done: number, total: number): string {
 const THEME_BOOT = `<script>(function(){var t;try{t=localStorage.getItem("recap-theme")}catch(e){}document.documentElement.setAttribute("data-theme",t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))})()</script>`;
 const THEME_TOGGLE = `<script>document.getElementById("theme").addEventListener("click",function(){var r=document.documentElement,t=r.getAttribute("data-theme")==="dark"?"light":"dark";r.setAttribute("data-theme",t);try{localStorage.setItem("recap-theme",t)}catch(e){}})</script>`;
 
-function page(title: string, vaultName: string, body: string, scripts = ""): string {
+/** Open steps in tasks that are not done, for a project and (for a tab) its sub-tabs. */
+const openCount = (state: ProjectState) => state.tasks.filter((task) => task.status !== "done").reduce((sum, task) => sum + openSteps(task).length, 0);
+const tabOpen = (tab: Tab) => openCount(tab.state) + tab.children.reduce((sum, child) => sum + openCount(child), 0);
+const hrefOf = (state: ProjectState) => `/p/${encodeURIComponent(state.meta.slug)}`;
+
+type Nav = { tabs: Tab[]; top?: string };
+
+function tabbar(nav: Nav): string {
+  const current = (on: boolean) => (on ? ' aria-current="page"' : "");
+  const items = nav.tabs.map((tab) => {
+    const open = tabOpen(tab);
+    return `<a href="${hrefOf(tab.state)}"${current(nav.top === tab.state.meta.slug)}>${esc(tab.state.meta.name)}${open ? `<span class="n" title="${plural(open, "open step")}">${open}</span>` : ""}</a>`;
+  });
+  return `<nav class="tabbar" aria-label="Tabs"><div class="tabbar__inner"><a href="/"${current(!nav.top)}>Overview</a>${items.join("")}</div></nav>`;
+}
+
+function page(title: string, vaultName: string, body: string, scripts = "", nav?: Nav): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>${THEME_BOOT}<link rel="stylesheet" href="/assets/recap.css"><link rel="stylesheet" href="/assets/local.css"></head>
-<body><header class="topbar"><a class="brand" href="/">${LOGO}Recap</a><nav class="nav"><a href="/" aria-current="page">Projects</a></nav>
+<body><header class="topbar"><a class="brand" href="/">${LOGO}Recap</a>
 <div class="topbar__right"><span class="vault-chip" title="Local vault. This view only reads; change things with the CLI or through Claude."><span class="dot"></span>${esc(vaultName)}<span class="subtle">· local</span></span>
 <span class="switch__state" title="This view only reads">${icon("lock")} <span class="ro-label">Read only</span></span>
-<button class="icon-btn" id="theme" aria-label="Switch theme">${icon("moon")}</button></div></header>
+<button class="icon-btn" id="theme" aria-label="Switch theme">${icon("moon")}</button></div></header>${nav ? tabbar(nav) : ""}
 <main class="page">${body}</main>${THEME_TOGGLE}${scripts}</body></html>`;
 }
 
 /* ---------- overview ---------- */
 
-const hasUnfinished = (state: ProjectState) => state.tasks.some((task) => task.status !== "done" && openSteps(task).length > 0);
 
 function activeCell(state: ProjectState): string {
   if (state.active) {
@@ -94,34 +109,39 @@ function activeCell(state: ProjectState): string {
 
 const warnCell = (count: number) => (count ? `<span class="warn-count"><span class="badge badge--warn">${icon("warn")}${plural(count, "warning")}</span></span>` : '<span class="warn-count warn-count--0">0</span>');
 
-function overview(all: ProjectState[], vaultName: string, filter?: string): string {
-  if (!all.length) {
-    return page("Recap", vaultName, `<div class="empty">${LOGO.replace('class="ic"', 'class="brand-art"')}<h1>This vault has no projects yet</h1>
-<p class="lead">Add your first project from the terminal. Recap creates its folder with project.md, tasks.md and decisions.md.</p>
-<pre class="code">recap new my-app --name "My App" --path ~/code/my-app
-recap task add "First task" --step "First step" -p my-app</pre></div>`);
-  }
-  const sorted = [...all].sort((a, b) => Number(hasUnfinished(b)) - Number(hasUnfinished(a)) || (b.lastActivity ?? "").localeCompare(a.lastActivity ?? "") || a.meta.name.localeCompare(b.meta.name));
-  const statuses = (Object.keys(STATUS) as ProjectMeta["status"][]).filter((status) => all.some((state) => state.meta.status === status));
-  const shown = filter && statuses.includes(filter as ProjectMeta["status"]) ? sorted.filter((state) => state.meta.status === filter) : sorted;
-  const current = shown === sorted ? "all" : filter;
-  const chip = (key: string, label: string, count: number) => `<a class="chip" href="${key === "all" ? "/" : `/?status=${key}`}" aria-pressed="${current === key}">${label}<span class="n">${count}</span></a>`;
-  const chips = `<div class="chips" role="group" aria-label="Filter by status">${chip("all", "All", all.length)}${statuses.map((status) => chip(status, STATUS[status].label, all.filter((state) => state.meta.status === status).length)).join("")}</div>`;
-  const href = (state: ProjectState) => `/p/${encodeURIComponent(state.meta.slug)}`;
-  const sub = (state: ProjectState) => esc(state.meta.github ?? state.meta.slug);
-
-  const rows = shown.map((state) => `<tr><td><a class="pname" href="${href(state)}">${esc(state.meta.name)}</a><span class="pslug">${sub(state)}</span></td>
+function projectRow(state: ProjectState, child: boolean): string {
+  return `<tr${child ? ' class="row--child"' : ""}><td>${child ? '<span class="child-mark" aria-hidden="true">└</span>' : ""}<a class="pname" href="${hrefOf(state)}">${esc(state.meta.name)}</a><span class="pslug">${esc(state.meta.github ?? state.meta.slug)}</span></td>
 <td>${statusBadge(state.meta.status)}</td><td>${bar(state.progress.done, state.progress.total)}</td><td>${activeCell(state)}</td>
-<td><span class="date">${esc(state.lastActivity ?? "—")}</span></td><td>${warnCell(state.warnings.length)}</td></tr>`).join("");
-  const cards = shown.map((state) => `<a class="pcard" href="${href(state)}"><div class="pcard__top"><div><span class="pname">${esc(state.meta.name)}</span><span class="pslug">${sub(state)}</span></div>${statusBadge(state.meta.status)}</div>
-${bar(state.progress.done, state.progress.total)}<div class="pcard__task">${activeCell(state)}</div>
-<div class="pcard__foot"><span class="date">${esc(state.lastActivity ?? "—")}</span>${state.warnings.length ? warnCell(state.warnings.length) : '<span class="subtle">No warnings</span>'}</div></a>`).join("");
+<td><span class="date">${esc(state.lastActivity ?? "—")}</span></td><td>${warnCell(state.warnings.length)}</td></tr>`;
+}
 
-  return page("Recap", vaultName, `<div class="page-head"><div><h1><span class="scribble">Projects</span></h1>
-<p>${plural(all.length, "project")} in <span class="mono" style="font-size:.9em">${esc(vaultName)}</span>. Projects with unfinished work come first.</p></div></div>
-${chips}<div class="panel panel--table"><table class="projects"><thead><tr><th>Project</th><th>Status</th><th title="Done steps out of all steps that are not deferred">Steps done</th><th>Active task</th><th>Last activity</th><th>Warnings</th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="pcards">${cards}</div>
-<p class="footnote">${icon("info")}<span>Steps done counts every step that is not deferred. Last activity is the newest log line or commit in the project's repository.</span></p>`);
+function projectCard(state: ProjectState, child: boolean): string {
+  return `<a class="pcard${child ? " pcard--child" : ""}" href="${hrefOf(state)}"><div class="pcard__top"><div><span class="pname">${esc(state.meta.name)}</span><span class="pslug">${esc(state.meta.github ?? state.meta.slug)}</span></div>${statusBadge(state.meta.status)}</div>
+${bar(state.progress.done, state.progress.total)}<div class="pcard__task">${activeCell(state)}</div>
+<div class="pcard__foot"><span class="date">${esc(state.lastActivity ?? "—")}</span>${state.warnings.length ? warnCell(state.warnings.length) : '<span class="subtle">No warnings</span>'}</div></a>`;
+}
+
+const TABLE_HEAD = '<thead><tr><th>Project</th><th>Status</th><th title="Done steps out of all steps that are not deferred">Steps done</th><th>Active task</th><th>Last activity</th><th>Warnings</th></tr></thead>';
+
+function projectList(entries: Array<{ state: ProjectState; child: boolean }>): string {
+  return `<div class="panel panel--table"><table class="projects">${TABLE_HEAD}<tbody>${entries.map((entry) => projectRow(entry.state, entry.child)).join("")}</tbody></table></div>
+<div class="pcards">${entries.map((entry) => projectCard(entry.state, entry.child)).join("")}</div>`;
+}
+
+function overview(tabs: Tab[], vaultName: string): string {
+  if (!tabs.length) {
+    return page("Recap", vaultName, `<div class="empty">${LOGO.replace('class="ic"', 'class="brand-art"')}<h1>This vault has no projects yet</h1>
+<p class="lead">Add your first tab from the terminal. Recap creates its folder with project.md, tasks.md and decisions.md.</p>
+<pre class="code">recap new my-app --name "My App" --order 1
+recap new my-app-docs --name "Docs" --parent my-app
+recap task add "First task" --step "First step" -p my-app</pre></div>`, "", { tabs });
+  }
+  const count = tabs.reduce((sum, tab) => sum + 1 + tab.children.length, 0);
+  const entries = tabs.flatMap((tab) => [{ state: tab.state, child: false }, ...tab.children.map((state) => ({ state, child: true }))]);
+  return page("Recap", vaultName, `<div class="page-head"><div><h1><span class="scribble">Overview</span></h1>
+<p>${plural(tabs.length, "tab")} and ${plural(count, "project")} in <span class="mono" style="font-size:.9em">${esc(vaultName)}</span>. Tabs in your order, sub-tabs under their tab.</p></div></div>
+${projectList(entries)}
+<p class="footnote">${icon("info")}<span>Steps done counts every step that is not deferred. Last activity is the newest log line or commit in the project's repository. Set a tab's place with <code>order:</code> and a sub-tab's tab with <code>parent:</code> in its project.md.</span></p>`, "", { tabs });
 }
 
 /* ---------- project page ---------- */
@@ -200,8 +220,11 @@ ids.forEach(function(id){var el=document.getElementById(id);if(el)io.observe(el)
 var copy=document.getElementById("copy-brief");if(copy)copy.addEventListener("click",function(){var text=document.getElementById("brief-text").textContent;var done=function(){copy.lastChild.textContent="Copied";copy.classList.add("copied");setTimeout(function(){copy.lastChild.textContent="Copy brief";copy.classList.remove("copied")},1600)};
 if(navigator.clipboard)navigator.clipboard.writeText(text).then(done);else{var r=document.createRange();r.selectNodeContents(document.getElementById("brief-text"));getSelection().removeAllRanges();getSelection().addRange(r)}})</script>`;
 
-function project(state: ProjectState, vaultName: string): string {
+function project(state: ProjectState, vaultName: string, tabs: Tab[]): string {
   const { meta, repo } = state;
+  const tab = tabs.find((item) => item.state.meta.slug === meta.slug || item.children.some((child) => child.meta.slug === meta.slug));
+  const parent = tab && tab.state.meta.slug !== meta.slug ? tab.state : undefined;
+  const children = tab && !parent ? tab.children : [];
   const unfinishedSteps = state.tasks.filter((task) => task.status !== "done").reduce((sum, task) => sum + openSteps(task).length, 0);
   const activeOpen = state.active ? openSteps(state.active).length : 0;
   const tasks = [...state.tasks].sort((a, b) => a.num - b.num);
@@ -213,6 +236,7 @@ function project(state: ProjectState, vaultName: string): string {
   ].join("");
   const rail = [
     ["unfinished", "Unfinished work", unfinishedSteps ? `${unfinishedSteps} open` : ""],
+    ...(children.length ? [["subtabs", "Sub-tabs", String(children.length)]] : []),
     ...(done.length ? [["done", "Done tasks", String(done.length)]] : []),
     ["log", "Log", String(state.log.length)],
     ["decisions", "Decisions", String(state.decisions.length)],
@@ -220,29 +244,35 @@ function project(state: ProjectState, vaultName: string): string {
     ["brief", "Brief", ""],
   ].map(([id, label, n]) => `<a href="#${id}"><span>${label}</span><span class="n">${n}</span></a>`).join("");
 
-  const active = state.active ? fullTask(state.active) : `<p class="empty-note">No active task. Start one with <code>recap task start T1 -p ${esc(meta.slug)}</code> so the brief knows what comes first.</p>`;
-  const unfinished = `<section class="section" id="unfinished"><header><h2>Unfinished work</h2><span class="count">${state.active ? `${plural(activeOpen, "open step")} in the active task` : "no active task"}</span></header>
+  const firstWaiting = state.parked[0] ?? state.open[0];
+  const active = state.active ? fullTask(state.active)
+    : state.tasks.length === 0 ? `<p class="empty-note">No tasks yet. Add the first one with <code>recap task add "Title" --step "First step" -p ${esc(meta.slug)}</code>, or ask Claude to add it.</p>`
+    : firstWaiting ? `<p class="empty-note">No active task. Start one with <code>recap task start ${firstWaiting.id} -p ${esc(meta.slug)}</code> so the brief knows what comes first.</p>`
+    : `<p class="empty-note">All tasks are done.</p>`;
+  const unfinished = `<section class="section" id="unfinished"><header><h2>Unfinished work</h2><span class="count">${state.active ? `${plural(activeOpen, "open step")} in the active task` : state.tasks.length ? "no active task" : ""}</span></header>
 <div class="stack">${active}${state.parked.map(parkedTask).join("")}</div>
 ${state.open.length ? `<h3 class="h-eyebrow">Not started</h3><ul class="queue">${state.open.map((task) => `<li><div class="t"><code class="id">${task.id}</code>${esc(task.title)}</div>${TASK_BADGE.open}<span class="c">${plural(task.steps.length, "step")}</span></li>`).join("")}</ul>` : ""}</section>`;
+  const subtabSection = children.length ? `<section class="section" id="subtabs"><header><h2>Sub-tabs</h2><span class="sub">Each one has its own tasks, log and brief.</span></header>${projectList(children.map((child) => ({ state: child, child: false })))}</section>` : "";
+  const subnav = tab && tab.children.length ? `<nav class="subtabs" aria-label="${esc(tab.state.meta.name)} sub-tabs"><a href="${hrefOf(tab.state)}"${parent ? "" : ' aria-current="page"'}>${esc(tab.state.meta.name)}</a>${tab.children.map((child) => `<a href="${hrefOf(child)}"${child.meta.slug === meta.slug ? ' aria-current="page"' : ""}>${esc(child.meta.name)}${openCount(child) ? `<span class="n">${openCount(child)}</span>` : ""}</a>`).join("")}</nav>` : "";
   const doneSection = done.length ? `<section class="section" id="done" style="margin-top:32px"><details class="fold"><summary>${icon("chevron")}<span>Done tasks</span><span class="fold__meta">${plural(done.length, "task")}</span></summary><div class="inner">${done.map(fullTask).join("")}</div></details></section>` : "";
   const log = state.log.slice(0, 40).map((entry) => `<li><span class="date">${entry.date}</span>${entry.step ? `<code class="id">${entry.step}</code>` : '<span aria-hidden="true"></span>'}<span class="tx">${withIds(entry.text)}</span></li>`).join("");
   const decisions = state.decisions.map((item) => `<article class="decision"><h3>${withIds(item.decision)}</h3>${item.why ? `<p><b>Why</b>${withIds(item.why)}</p>` : ""}<span class="date">${item.date}</span></article>`).join("");
 
   const body = `<div class="with-rail"><aside class="rail"><h2>On this page</h2><nav>${rail}</nav></aside><div>
-<p style="margin-bottom:16px"><a class="link" href="/">${icon("back")}All projects</a></p>
+${subnav}${parent ? `<p style="margin-bottom:16px"><a class="link" href="${hrefOf(parent)}">${icon("back")}${esc(parent.meta.name)}</a></p>` : ""}
 <header class="proj-head"><h1><span class="scribble">${esc(meta.name)}</span></h1><div class="row">${statusBadge(meta.status, true)}${links ? `<div class="links">${links}</div>` : ""}</div>
 ${meta.description ? `<p class="desc">${esc(meta.description.split("\n\n")[0]!)}</p>` : ""}</header>
 ${state.warnings.length ? `<div class="section section--first stack" id="warnings">${state.warnings.map(warningBox).join("")}</div>` : ""}
-${unfinished}${doneSection}
+${unfinished}${subtabSection}${doneSection}
 <section class="section" id="log"><header><h2>Log</h2><span class="sub">Newest first. One line each.</span></header>${log ? `<ul class="log">${log}</ul>` : '<p class="empty-note">Nothing logged yet.</p>'}</section>
 <section class="section" id="decisions"><header><h2>Decisions</h2></header>${decisions ? `<div class="decisions">${decisions}</div>` : '<p class="empty-note">No decisions recorded.</p>'}</section>
 ${repo.found ? `<section class="section" id="repo"><header><h2>Repository</h2><span class="sub">Read from <span class="mono">${esc(meta.path ?? "")}</span></span></header>${repoDocs(state)}</section>` : ""}
 <section class="section" id="brief"><header><h2>Brief</h2><span class="sub">Where the project stands, and what is unfinished.</span></header>
 <div class="brief-wrap"><header><p>What Claude gets from <code>get_brief</code>. Or paste it and say: <b>read the brief and carry on</b>.</p><button class="btn" id="copy-brief" type="button">${icon("copy")}<span>Copy brief</span></button></header>
-<pre class="brief" id="brief-text">${esc(brief(state))}</pre></div></section>
+<pre class="brief" id="brief-text">${esc(brief(state, { parent, children }))}</pre></div></section>
 <p class="footer">Read-only view of <span class="mono">${esc(vaultName)}</span>. Plain text brief: <a class="link" href="/p/${encodeURIComponent(meta.slug)}/brief.txt">brief.txt</a></p>
 </div></div>`;
-  return page(`Recap · ${meta.name}`, vaultName, body, RAIL_SCRIPT);
+  return page(`Recap · ${meta.name}`, vaultName, body, RAIL_SCRIPT, { tabs, top: tab?.state.meta.slug });
 }
 
 /* ---------- server ---------- */
@@ -278,15 +308,18 @@ export function serve(vault: string, port = 4321) {
         if (!file) return send(res, 404, "text/plain; charset=utf-8", "Not found");
         return send(res, 200, TYPES[path.extname(file)]!, readFileSync(file), "max-age=3600");
       }
-      if (url.pathname === "/") return send(res, 200, html, overview(loadAll(vault), vaultName, url.searchParams.get("status") ?? undefined));
+      const tabs = board(loadAll(vault));
+      if (url.pathname === "/") return send(res, 200, html, overview(tabs, vaultName));
       const match = /^\/p\/([a-z0-9-]+)(\/brief\.txt)?\/?$/.exec(url.pathname);
-      if (match) {
-        const state = loadProject(vault, match[1]!);
-        return match[2] ? send(res, 200, "text/plain; charset=utf-8", brief(state)) : send(res, 200, html, project(state, vaultName));
+      const state = match && tabs.flatMap((tab) => [tab.state, ...tab.children]).find((item) => item.meta.slug === match[1]);
+      if (match && state) {
+        if (!match[2]) return send(res, 200, html, project(state, vaultName, tabs));
+        const tab = tabs.find((item) => item.state === state || item.children.includes(state))!;
+        return send(res, 200, "text/plain; charset=utf-8", tab.state === state ? brief(state, { children: tab.children }) : brief(state, { parent: tab.state }));
       }
-      send(res, 404, html, page("Recap · Not found", vaultName, `<div class="empty"><h1>Not found</h1><p class="lead"><a class="link" href="/">All projects</a></p></div>`));
+      send(res, 404, html, page("Recap · Not found", vaultName, `<div class="empty"><h1>Not found</h1><p class="lead">No project ${esc(match?.[1] ?? url.pathname)}.</p><p class="lead"><a class="link" href="/">Overview</a></p></div>`, "", { tabs }));
     } catch (error) {
-      if (error instanceof VaultError) return send(res, 404, html, page("Recap · Not found", vaultName, `<div class="empty"><h1>Not found</h1><p class="lead">${esc(error.message)}</p><p class="lead"><a class="link" href="/">All projects</a></p></div>`));
+      if (error instanceof VaultError) return send(res, 404, html, page("Recap · Not found", vaultName, `<div class="empty"><h1>Not found</h1><p class="lead">${esc(error.message)}</p><p class="lead"><a class="link" href="/">Overview</a></p></div>`));
       send(res, 500, "text/plain; charset=utf-8", error instanceof Error ? error.message : "error");
     }
   });

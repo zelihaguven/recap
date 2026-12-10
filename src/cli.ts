@@ -10,7 +10,7 @@ const HELP = `recap — where does this project stand?
 Usage: recap <command> [options]          (-p <project> or run inside the project's repo)
 
   init [dir]                         Create a vault (default: current folder)
-  new <slug> [--name N] [--path DIR] [--live URL] [--github owner/repo]
+  new <slug> [--name N] [--parent TAB] [--order N] [--path DIR] [--live URL] [--github owner/repo]
   status                             All projects at a glance
   brief [project]                    The brief for a person or an AI
   check [project] [--online]         Health warnings (--online also checks live links)
@@ -87,7 +87,9 @@ async function main(argv: string[]) {
   switch (command) {
     case "new": {
       const slug = need(sub, "project slug");
-      const files = createProject(vault, slug, { name: flag(args, "name"), path: flag(args, "path"), live: flag(args, "live"), github: flag(args, "github") });
+      const order = flag(args, "order");
+      if (order !== undefined && !Number.isFinite(Number(order))) throw new VaultError("--order takes a number, e.g. --order 3.");
+      const files = createProject(vault, slug, { name: flag(args, "name"), path: flag(args, "path"), live: flag(args, "live"), github: flag(args, "github"), parent: flag(args, "parent"), order: order === undefined ? undefined : Number(order) });
       commit(vault, files, `recap(${slug}): new project`);
       console.log(`Created projects/${slug}. Write a sentence about it in project.md, then: recap task add "First task" -p ${slug}`);
       return;

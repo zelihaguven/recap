@@ -71,7 +71,7 @@ recap --vault examples/vault brief pocket-weather
 | Command | What it does |
 | --- | --- |
 | `init [dir]` | Create a vault: `recap.json`, `.gitattributes`, `inbox.md`, `git init`. |
-| `new <slug>` | Add a project (`--name`, `--path`, `--live`, `--github`). |
+| `new <slug>` | Add a project or a tab (`--name`, `--parent TAB` for a sub-tab, `--order N`, `--path`, `--live`, `--github`). |
 | `status` | All projects: status, steps done, last activity, active task, warnings. |
 | `brief [project]` | The brief, as markdown. |
 | `check [project] [--online]` | Health warnings. `--online` also checks that the live URL answers. Exits 1 when there are warnings. |
@@ -152,6 +152,18 @@ recap-vault/
 Task status is one of `active`, `open`, `parked: reason` and `done`. Only one task is active at a time.
 
 Every write through the CLI or MCP changes or adds one line and makes one commit (`recap(airgap): done T1.b`). Recap never writes to a project's own repository.
+
+## The board: tabs and sub-tabs
+
+Recap works for any kind of work, not only code: a course, a language, an internship application. A project with no `parent` is a tab; `parent: mentiguide` in its project.md makes it a sub-tab of MentiGuide. `order: 3` sets its place. `recap status` and the web view show tabs in order with their sub-tabs underneath, and a tab's brief includes the state of each sub-tab.
+
+```bash
+recap new mentiguide --name "MentiGuide" --order 3
+```
+
+```bash
+recap new mentiguide-podcast --name "Podcast" --parent mentiguide
+```
 
 ## Health checks
 

@@ -27,14 +27,14 @@ export async function runMcp(vault: string) {
 
   server.registerTool("list_projects", {
     title: "List projects",
-    description: "All projects in the vault with status, step progress, last activity, active task and number of warnings.",
+    description: "All projects in the vault, arranged as tabs and sub-tabs (sub-tabs are marked └), with status, step progress, last activity, active task and number of warnings.",
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, async () => reply(() => ops.status(vault)));
 
   server.registerTool("get_brief", {
     title: "Project brief",
-    description: "Where the project stands: unfinished work first (active task and its open steps, parked tasks), then recent log, decisions, warnings and repository documents. Read this before working on a project.",
+    description: "Where the project stands: unfinished work first (active task and its open steps, parked tasks, and for a tab with sub-tabs the state of each sub-tab), then recent log, decisions, warnings and repository documents. Read this before working on a project.",
     inputSchema: { project },
     annotations: { readOnlyHint: true },
   }, async ({ project: slug }) => reply(() => ops.brief(vault, slug)));

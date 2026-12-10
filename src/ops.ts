@@ -1,5 +1,5 @@
 import { brief, statusTable } from "./brief.js";
-import { loadAll, loadProject } from "./model.js";
+import { family, loadAll } from "./model.js";
 import * as tasks from "./tasks.js";
 import { appendDecision, appendLog, commit, readProject, readTasks, writeTasks, type ProjectMeta } from "./vault.js";
 
@@ -30,7 +30,8 @@ export const ops = {
   },
 
   brief(vault: string, slug: string): string {
-    return brief(loadProject(vault, slug));
+    const { state, parent, children } = family(vault, slug);
+    return brief(state, { parent, children });
   },
 
   addTask(vault: string, slug: string, title: string, steps: string[] = []): Result {

@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ProjectState } from "./model.js";
-import { taskProgress } from "./model.js";
+import { board, taskProgress } from "./model.js";
 import { openSteps, type Step, type Task } from "./tasks.js";
 
 /** About 1,500 tokens. Lists are cut before the limit; the first section is never cut. */
@@ -21,11 +21,12 @@ function taskBlock(task: Task, label: string, maxSteps = 12): string[] {
  * The brief a person or an AI reads to pick a project up. Deterministic: the same files give the same brief.
  * It opens with the unfinished work, so nothing open is missed in favour of whatever is newest.
  */
-export function brief(state: ProjectState): string {
+export function brief(state: ProjectState, related: { parent?: ProjectState; children?: ProjectState[] } = {}): string {
   const { meta, repo } = state;
+  const children = related.children ?? [];
   const rel = (file: string) => path.join("projects", meta.slug, file);
   const out: string[] = [];
-  const facts = [`Status: ${meta.status}`, meta.path ? `Repo: ${meta.path}` : undefined, meta.github ? `GitHub: ${meta.github}` : undefined, meta.live ? `Live: ${meta.live}` : undefined].filter(Boolean);
+  const facts = [related.parent ? `Tab: ${related.parent.meta.name} › ${meta.name}` : undefined, `Status: ${meta.status}`, meta.path ? `Repo: ${meta.path}` : undefined, meta.github ? `GitHub: ${meta.github}` : undefined, meta.live ? `Live: ${meta.live}` : undefined].filter(Boolean);
   out.push(`# Recap: ${meta.name}`, "", facts.join(" · "));
   if (meta.description) out.push("", meta.description.split("\n\n")[0]!.slice(0, 400));
 
@@ -37,6 +38,15 @@ export function brief(state: ProjectState): string {
     out.push("", "**Not started:**");
     for (const task of state.open.slice(0, 8)) { const count = openSteps(task).length; out.push(`- ${task.id} ${task.title} (${count} open step${count === 1 ? "" : "s"})`); }
     if (state.open.length > 8) out.push(`- …and ${state.open.length - 8} more`);
+  }
+  if (children.length) {
+    out.push("", `**Sub-tabs** (each has its own brief: get_brief with its slug):`);
+    for (const child of children.slice(0, 12)) {
+      const open = child.active ? openSteps(child.active) : [];
+      const now = child.active ? `${child.active.id} ${child.active.title}, ${open.length} open${open[0] ? `, next ${open[0].id} ${open[0].text}` : ""}` : child.parked.length ? `no active task; ${child.parked.length} parked` : child.open.length ? `no active task; ${child.open.length} not started` : "nothing open";
+      out.push(`- ${child.meta.name} (${child.meta.slug}) · ${child.meta.status} · ${now}${child.warnings.length ? ` · ${child.warnings.length} warning${child.warnings.length === 1 ? "" : "s"}` : ""}`);
+    }
+    if (children.length > 12) out.push(`- …and ${children.length - 12} more sub-tabs`);
   }
   out.push("", "Rules: refer to steps by id; a new step joins its task (add_step), it does not jump the queue; finish or defer (with a reason) every open step before closing a task.");
 
@@ -65,9 +75,10 @@ export function brief(state: ProjectState): string {
 
 export function statusTable(states: ProjectState[]): string {
   if (!states.length) return 'No projects yet. Add one with "recap new <slug>".';
-  const rows = states.map((state) => {
+  const ordered = board(states).flatMap((tab) => [{ state: tab.state, child: false }, ...tab.children.map((state) => ({ state, child: true }))]);
+  const rows = ordered.map(({ state, child }) => {
     const active = state.active ? `${state.active.id} ${state.active.title} (${openSteps(state.active).length} open)` : "—";
-    return [state.meta.slug, state.meta.status, `${state.progress.done}/${state.progress.total}`, state.lastActivity ?? "—", active, state.warnings.length ? `${state.warnings.length} ⚠` : ""];
+    return [`${child ? "  └ " : ""}${state.meta.slug}`, state.meta.status, `${state.progress.done}/${state.progress.total}`, state.lastActivity ?? "—", active, state.warnings.length ? `${state.warnings.length} ⚠` : ""];
   });
   const head = ["project", "status", "steps", "last", "active task", ""];
   const widths = head.map((title, index) => Math.max(title.length, ...rows.map((row) => row[index]!.length)));
