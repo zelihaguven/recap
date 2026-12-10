@@ -31,7 +31,10 @@ export function readRepo(dir: string | undefined): RepoInfo {
   ];
 
   const info: RepoInfo = { found: true, documents, commits: [] };
-  info.prd = PRD_FILES.find(has);
+  // A PRD can also be a PDF or a document named "PRD – …" in the root or in docs/.
+  const named = (folder: string) => (existsSync(path.join(dir, folder)) ? readdirSync(path.join(dir, folder)).filter((file) => /^prd\b/i.test(file)).sort().map((file) => (folder === "." ? file : `${folder}/${file}`)) : []);
+  info.prd = PRD_FILES.find(has) ?? [...named("docs"), ...named(".")][0];
+  if (info.prd && !documents.includes(info.prd)) documents.push(info.prd);
 
   const roadmapFile = ROADMAP_FILES.find(has);
   if (roadmapFile) {

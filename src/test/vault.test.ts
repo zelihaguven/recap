@@ -201,3 +201,17 @@ test("a parent that is missing or is itself a sub-tab makes the project a tab, w
   assert.deepEqual(tabs.map((tab) => tab.state.meta.slug), ["a", "c"]);
   assert.ok(loadProject(dir, "c").warnings.some((warning) => warning.code === "bad-parent"));
 });
+
+test("a PRD kept as a PDF in docs/ counts as the PRD", () => {
+  const parent = mkdtempSync(path.join(tmpdir(), "recap-prd-"));
+  const dir = path.join(parent, "vault");
+  process.env.RECAP_NO_COMMIT = "1";
+  initVault(dir);
+  mkdirSync(path.join(parent, "robot", "docs"), { recursive: true });
+  writeFileSync(path.join(parent, "robot", "docs", "PRD – Servis Robotu.pdf"), "%PDF");
+  writeFileSync(path.join(parent, "robot", "README.md"), "# Robot\n");
+  createProject(dir, "robotics", { github: "someone/robot", description: "Robot." });
+  const state = loadProject(dir, "robotics");
+  assert.equal(state.repo.prd, "docs/PRD – Servis Robotu.pdf");
+  assert.ok(!state.warnings.some((warning) => warning.code === "no-prd"));
+});
